@@ -1,0 +1,868 @@
+%************************************************
+\chapter{Datenbank-Backup und Restore-Funktion}
+\label{chp:Datenbank-Backup und Restore-Funktion}
+%************************************************
+
+\section{Backend-seitige Implementierung}
+\subsection{Zielsetzung und funktionale Anforderungen}
+Die Entwicklung dieses Features sollte mehrere Probleme, welche im Laufe der Inbetriebnahme und Nutzung des Flottenmanagementsystems aufgetreten sind, lösen.\\
+\noindent Vor der Einführung dieses Features mussten gewisse Dateien, die für die Inbetriebnahme der jeweils verwenderten Roboter notwendig sind, sowie Informationen zu Standardaufträgen zum initialen Testen des Systems, einzeln geladen und Einstellungen manuell vorgenommen werden.
+Weiterhin wurde festgestellt, dass durch diesen manuellen Prozess, Fehler entstanden, welche erst im Laufe des Produktionsanlaufs festgestellt werden konnten.\\
+Eine Möglichkeit, die dieses Feature ebenfalls bieten sollte, war die Kommunikation zwischen Kunden und Firma zu erleichtern, sollten Fehler bei der Produktion
+auftreten. Dem Betreuer des Systems auf der Kundenseite können so gezielte Anweisungen übermittelt werden, wenn dieser ein Backup der aktuelle Konfiguration schnell und einfach erstellen und 
+übermitteln kann. Der jeweilige Betreuer des Kunden kann die Daten dann ebenfalls auf einen virtuellen Zwilling laden, die Fehlerquelle untersuchen und gegebenenfalls Einstellungen und Lösungsvorschläge erarbeiten.
+Dieses Feature ist also in vielen Bereichen einsetzbar und kann einen echten Fortschritt in Belangen der Zeitersparnis und Wartbarkeit der Anwendung erreichen. 
+\paragraph{Die zentralen funktionalen Anforderungen} an das zu entwickelnde Feature bestanden also darin,
+als Inbetriebnehmer eines autonomen, mobile Roboters bzw. des Flottenmanagementsystems, vor Ort schnelle grundlegende Systemeinstellungen, Steuerungsdaten
+und Vorlagen für das Ausführen von Standardaufträgen in das System zu laden. Dafür soll es dem Nutzer ermöglicht werden, ein Datenbank-Backup aus der ERTmiral-Benutzeroberfläche auszulösen, welches
+intern erstellt und dann zum Herunterladen bereitgestellt wird. Die Integration in die ERTmiral-Benutzeroberfläche sollte dabei insofern erfolgen, dass ein bestehender Bereich der Einstellung, der ursprünglich zum Bereitstellen einer Log-Datei 
+vorgesehen war, um die Backup- und Restore-Funktionalität erweitert wurde. \\
+Die Backup-Funktion sollte dabei zwei verschiedene Backups erzeugen können:
+\begin{itemize}
+    \item \begin{description}
+        \item[Vollständiges Backup] enthält alle Informationen der Datenbank
+    \end{description}
+    \item \begin{description}
+        \item[Partielles Backup] ohne die Tabellen Jobs, Commands und Notifications 
+    \end{description}
+\end{itemize}
+\noindent Ein Vollständiges Backup ist für die Migration des Vollständigen Systems für die Inbetriebnahme
+und Weitergabe von möglichen Fehlerquellen vorgesehen. Das partielle Backup ist für einerseits für die 
+schnelle Weitergabe innerhalb des Entwicklungs- und Wartungsteams vorgesehen, andererseits auch für das spätere 
+Erweitern des Systems um Prozessvorlagen. 
+
+% ------------------------------------------------------------------------
+\newpage
+\noindent Die Restore-Funktion stellt ebenfalls zwei Möglichkeiten zur Verfügung:
+\begin{itemize}
+    \item \begin{description}
+        \item[Datenbank vollständig ersetzen] -- vorhandene Konfiguration geht verloren
+    \end{description}
+    \item \begin{description}
+        \item[Vorlagen laden] -- alle gültigen Vorlage, aus der Datei werden angehängt
+    \end{description}
+\end{itemize}
+ 
+\noindent Abzuleiten aus der Funktionalität des Erstellens einer Backup-Datei kann diese in der Restore-Funktion dafür genutzt
+werden um Die Datenbank vollständig zu ersetzen. Dabei werden nicht nur Daten ausgetauscht, sondern auch das Schema vollständig
+ersetzt. Letzteres ist insbesondere notwendig, wenn im Laufe der Backend-Entwicklung eine andere Handhabung
+mit der Datenbank (neue Tabellen, Änderung der Relationen) erfolgt.
+Die Funktion \enquote{Vorlagen laden} ersetzt jedoch keine Daten der bestehenden Datenbank, sondern erweitert die bestehenden Einträge um Prozessvorlagen.
+Diese Erweiterung erfolgt unter bestimmten Bedingungen bzw. unter einem bestimmten Ablauf:
+\begin{itemize}
+    \item Nur die neuste Version einer Vorlage wird hinzugefügt (sofern mehrere existieren)
+    \item Auch unbearbeitete Vorlagen werden hinzugefügt (Version 0)
+    \item Eingefügte Vorlagen erhalten die Versionnummer 0
+    \item Archivierte Vorlagen werden nicht übernommen
+    \item Autor der Vorlage wird durch aktuelle Nutzer-ID ersetzt
+\end{itemize}
+
+\noindent Anzumerken ist, dass die Erweiterung unabhängig von bereits vorhanden Einträgen vollzogen wird. Auf eine solche Kontrolle wurde bewusst verzichtet, da Konsistenzüberprüfungen
+auf gleiche bzw. nahemzu gleiche Einträge einerseits mit einem erheblichen programmiertechnischen Aufwand verbunden wären und andererseits 
+bei großen Datenmengen den ohnehin schon beträchtlichen Overhead hinsichtlich Leistung und Verarbeitungsgeschwindigkeit, 
+beim Einfügen neuer Einträge, weiter erhöhen würden.
+
+
+
+\subsubsection*{Wechselseitige Kompatibilität}
+Ein wichtiges Detail, auf das von Beginn an Wert gelegt wurde ist, dass jegliche Backup-Datei, welche durch das System erstellt wird, 
+für beide Restore-Funktionen geeignet sein muss. So kann von Grund auf ausgeschlossen werden, dass durch das falsche Backup-Format bzw. die falschen Inhalte
+ein Fehler entsteht. Ein partielles Backup muss die Datenbank vollständig ersetzen können, auch wenn in bestimmten Tabellen keine Einträge
+vorhanden sind. Genauso muss ein vollständiges Backup in der Lage sein, nur bestimmte Tabellen zu erweitern. 
+Ein einheitliches Backup-Dateiformat ist somit zwingend notwendig.
+
+
+
+\subsection{Architektur und Systemintegration}
+\noindent Die Backup- und Restore-Funktionalitäten wurden als eigenständige Resource-Klassen implementiert,
+die sich nahtlos in die bestehende Flask-basierte Webschnittstelle des Systems einfügen. 
+Dadurch kann die Nutzerinteraktion über wohldefinierte HTTP-Endpunkte erfolgen. Diese Integrationen
+werden durch die durch Flask bereitgestellten Implementationsmöglichkeiten einer REST-API vorgenommen.
+Um die RESTful API-Routen in Flask nutzbar zu machen, werden konkrete Endpunkte definiert. 
+
+\newpage
+\noindent Jeder Endpunkt wird einer sogenannten Ressource zugewiesen, die in Form einer Python-Klasse implementiert ist. 
+Innerhalb dieser Klassen werden dann Methoden definiert, die auf HTTP-Methoden (GET, POST, etc.) reagieren.
+
+
+\paragraph{Trennung der Zuständigkeiten -- UI, Logik und Dateisystem} \phantom{text}\\
+\noindent Die Implementierung folgt klar dem Prinzip der Trennung von Zuständigkeiten: \\
+
+\noindent Die \textbf{Benutzeroberfläche} interagiert ausschließlich über HTTP-Endpunkte mit dem System, 
+ohne Kenntnis über interne Abläufe oder Dateistrukturen. Die zugehörige REST-API kapselt die interne Logik vollständig.
+
+\noindent Die \textbf{Kontrolllogik} ist in dedizierten Methoden (\texttt{get()}, \texttt{post()}) innerhalb 
+der Ressourcenklassen gekapselt. Die \texttt{post()}-Methoden initiieren z.B. 
+den Start eines Backup-Vorgangs, während die \texttt{get()}-Methoden Statusinformationen
+zurückgeben oder Dateien für den Download bereitstellen. Jede Methode übernimmt dabei exakt eine Verantwortlichkeit.
+
+\noindent Schließlich ist der Zugriff auf das \textbf{Dateisystem} (z.B. Speichern und Auslesen von Backups) 
+getrennt von der UI- und API-Schicht. 
+\noindent Die REST-Endpunkte werden im Flask-Framework wie folgt registriert:
+\begin{python}
+class Webinterface:
+    def __init__(self, ...)
+        ...
+        self._api.add_resource(BackupDownloadStart, "/backup/download", ...)
+        self._api.add_resource(BackupDownload, "/backup/download/file", ...)
+
+        self._api.add_resource(RestoreUpload,"/restore/upload",...)
+        ...
+\end{python}
+
+\noindent Dabei gilt: \textbf{BackupDownloadStart} stellt eine POST-Methode für das Starten eines Backups und eine
+GET-Methode, die prüft, ob ein Backup aktuell erstellt wird oder bereits erstellt ist. 
+\textbf{BackupDownload} stellt die die erstellte Datei zum Herunterladen zur Verfügung. \\
+
+\noindent Eine rollenbasierte Zugriffskontrolle sorgt für grundlegend gesicherte Endbunkte. 
+\begin{python}
+    @Resource.auth.combined([Roles.ViewConfiguration]) # Backup
+    @Resource.auth.combined([Roles.Configure]) # Restore
+\end{python}
+Damit wird sichergestellt, dass nur berechtigte Nutzergruppen auf sensible 
+Operationen wie Backup oder Restore zugreifen dürfen.       
+
+\vspace{0.3cm}
+\noindent Da sowohl der Backup- als auch der Restoreprozess system-intensive Prozesse darstellen, die je nach 
+Größe des zu erstellenden oder empfangenen Backups stark in ihrer Beanspruchen des Systems oder in der
+Dauer ihrer Ausführung variieren können, wurde mittels der Programmierbibliothek \textbf{\textit{asyncio}} eine Möglichkeit eröffnet
+die Prozesse als nicht blockierend im Hintergrund laufen zu lassen. 
+
+\begin{python}
+    from asyncio import Task
+    ...
+    class BackupDownload(Resource):
+        backup_task: Optional[Task] = None
+\end{python}
+
+\newpage
+\noindent Diese Funktionalität findet Anwendung beim Starten des Backup-Prozesses:
+\begin{python}
+    BackupDownload.backup_task = 
+            self.sr._loop.create_task(create_database_backup(operation))
+\end{python}
+
+\vspace{0.3cm}
+\noindent Ein weiteres Feature, welches \textbf{\textit{asyncio}} bereitstellt ist die 
+Aufgabenverwaltung per Task-Referenz. Durch dieses Objekt kann der laufende Stand
+des Prozesses verfolgt und einfache Statusabfragen des Frontends, z.B. ob das backup
+bereits erstellt ist, behandelt werden.
+\begin{python}
+    if self.backup_task and self.backup_task.done() and os.path.exists(backup_path):
+        BackupDownload.backup_task = None
+        return send_file(backup_path, as_attachment=True)
+    else:
+        return self._response(400, 'Not ready')
+\end{python}
+
+
+\paragraph{Validierung der Clientdaten über Datenmodelle} \phantom{text}\\
+
+\noindent Bei der Interaktion zwischen Frontend und Backend werden strukturierte Datenformate verwendet, um Eingaben valide und vorhersehbar zu verarbeiten. 
+So übermittelt das Frontend beispielsweise bei einer Restore-Anfrage eine Enum-artige Angabe zur Art der Wiederherstellung (z.\,B. \texttt{complete} oder \texttt{templates}).
+Im Backend wird diese Operation über ein Datenmodell des Pakets \texttt{pydantic} verarbeitet:
+
+\begin{python}
+from pydantic import BaseModel
+
+class RestoreRequestModel(BaseModel):
+    operation: str
+    restore_file: bytes
+\end{python}
+
+\vspace{0.2cm}
+\noindent Dieses Modell stellt sicher, dass die erforderlichen Parameter vorhanden und vom korrekten Typ sind.
+Die Operation wird anschließend intern in einen passenden Enum-Typ überführt:
+
+\begin{python}
+request_data = RestoreRequestModel(operation=request.form['operation'],
+    restore_file=restore_file.read()
+)
+
+if request_data.operation == RestoreType.TEMPLATES.value:
+    asyncio.run(start_data_insertion(...))
+\end{python}
+
+\vspace{0.2cm}
+\noindent Dies erleichtert die Erweiterbarkeit, reduziert Fehlerquellen durch inkonsistente Eingaben 
+und entkoppelt die Datenstruktur vom konkreten Transportmechanismus.\\
+
+\noindent Zusammenfassend zeigt die Architektur der Backup- und Restore-Funktionalitäten eine klare 
+Trennung von Zuständigkeiten, eine modulare und erweiterbare Struktur sowie den gezielten Einsatz 
+moderner Technologien wie \texttt{asyncio} und \texttt{pydantic}, um Anforderungen an Performanz,
+ Wartbarkeit und Sicherheit gerecht zu werden.
+
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+\subsection{Durchführung von Backups mit \texttt{pg\_dump}}
+
+\noindent
+Die Backup-Funktionalität der Anwendung basiert auf dem externen Kommandozeilenwerkzeug \texttt{pg\_dump}, einem Bestandteil der PostgreSQL-Datenbankdistribution.
+
+
+\newpage
+\noindent Obwohl bereits bestehende Verbindungen zur Datenbank über ORMs wie \texttt{SQLAlchemy} oder direkte Verbindungen über \texttt{psycopg2} vorhanden sind, wurde bewusst auf den Einsatz dieser Bibliotheken zur Realisierung der Backup-Logik verzichtet.
+
+\paragraph{Entscheidung für \texttt{pg\_dump}} \phantom{text}\\
+
+\noindent
+Ein direkter Export der Datenbankinhalte über \texttt{SQLAlchemy} oder \texttt{psycopg2} hätte bedeutet, die komplette Logik zum Exportieren von Tabellenschemata, Datentypen, Beziehungen und Inhalte manuell zu entwickeln und zu warten. Dies zeigt ein einfaches Beispiel eines Backup-Versuchs mittels \texttt{psycopg2}, in dem ein rudimentäres Schema- und Datenexportskript realisiert wurde:
+
+\begin{python}
+cursor.execute("SELECT * FROM public.my_table")
+rows = cursor.fetchall()
+for row in rows:
+    insert_statement = f"INSERT INTO my_table VALUES ({...});"
+    f.write(insert_statement)
+\end{python}
+
+\noindent
+Dieses Verfahren ist zwar grundsätzlich funktionsfähig, bringt aber erhebliche Nachteile mit sich:
+\begin{itemize}
+  \item Die manuelle Erzeugung der Tabellenstruktur (inkl. Datentypen, Constraints, Indizes) ist komplex und fehleranfällig.
+  \item Änderungen am Datenbankschema erfordern ständige Anpassung des Exportskripts.
+  \item Die langfristige Kompatibilität, etwa bei PostgreSQL-Versionen oder bei Migrationen, ist nicht sichergestellt.
+  \item Die Wiederherstellung (Restore) wäre ebenfalls manuell zu implementieren und könnte zu Inkompatibilitäten führen, insbesondere bei typ- oder versionsspezifischen Unterschieden.
+  \item Transaktionssicherheit während des Exports müsste selbst implementiert werden, was die Komplexität weiter erhöht.
+\end{itemize}
+
+\noindent
+Hinzu kommt, dass die Anwendung innerhalb von \texttt{Docker}-Containern betrieben wird, die auf besonders ressourcenschonenden \texttt{slim}-Images basieren. 
+Da die Software auch auf mobilen Geräten eingesetzt wird, wurde anfangs erwogen, auf zusätzliche Systemtools wie \texttt{pg\_dump} zu verzichten und die Exportlogik ausschließlich über bestehende Python-Bibliotheken umzusetzen, um das Container-Image möglichst schlank zu halten. 
+Nach eingehender Bewertung der Anforderungen an Wartbarkeit, Konsistenz und Zukunftssicherheit wurde jedoch bewusst entschieden, die offiziellen PostgreSQL-Tools zu nutzen – trotz des zusätzlichen Installationsaufwands.
+
+\noindent
+\texttt{pg\_dump} bietet eine robuste, getestete und dokumentierte Lösung zur Erstellung konsistenter, transaktionssicherer Backups. 
+Es ist für viele Anwendungsfälle vorkonfiguriert, unterstützt flexible Ausgabeformate (wie z.\,B. \texttt{plain}, \texttt{tar}, \texttt{custom}) und ist in der Lage, selektiv einzelne Schemata, Tabellen oder Daten zu exportieren. 
+Auch die Wiederherstellung über \texttt{pg\_restore} ist dabei vollständig unterstützt. 
+Die offizielle PostgreSQL-Dokumentation beschreibt diese Tools und macht sie zu einer zukunftssicheren Grundlage für Backup-Prozesse.
+
+
+
+\paragraph{Implementierung der Backup-Methode} \phantom{text}\\
+
+\noindent
+Die zentrale Backup-Funktion wurde in der Methode \texttt{create\_database\_backup()} realisiert. Sie wird asynchron ausgeführt und verwendet zwei vorbereitete Kommando-Listen: eine für vollständige Backups und eine für partielle Backups. 
+\noindent Die Auswahl erfolgt anhand eines übergebenen Enum-Werts:
+
+\begin{python}
+async def create_database_backup(operation: BackupType):
+    dump_command_complete = [
+        "pg_dump", "-h", ..., "-F", "tar", "-f", backup_path, db_name
+    ]
+    dump_command_partial = [
+        "pg_dump", "-h", ..., "--exclude-table-data=public.jobs", ...
+    ]
+    if operation == BackupType.PARTIAL:
+        subprocess.run(dump_command_partial, env=...)
+    elif ...
+\end{python}
+
+\vspace{0.2cm}
+\noindent
+Die vollständige Sicherung enthält sämtliche Tabellen und Daten. Das partielle Backup hingegen schließt große und für gewisse Anwendungsfälle unnötige Tabellen wie \texttt{jobs}, \texttt{commands} und \texttt{notifications} bewusst aus, um Speicherplatz und Zeit zu sparen oder operative Daten auszuklammern. Dies wird durch mehrere \texttt{--exclude-table-data}-Parameter im Kommando erreicht.
+
+\paragraph{Konfiguration über Umgebungsvariablen} \phantom{text}\\
+
+\noindent
+Anstatt Konfigurationsdaten wie Hostname, Benutzername, Port oder Passwort direkt im Code zu verankern, wird zentral auf eine Umgebungsstruktur (\texttt{app\_environment}) zugegriffen. Dieses Objekt stellt die relevanten Informationen strukturiert zur Verfügung:
+
+\begin{python}
+backup_path = os.path.join(os.getcwd(), 'backups', 
+    f"{app_environment.database_name}_backup.tar")
+
+port = app_environment.database_uri.partition(":")[2]
+password = app_environment.database_password
+...
+\end{python}
+
+\vspace{0.2cm}
+\noindent
+So bleibt die Backup-Lösung portabel, einfach konfigurierbar und unabhängig von der Umgebung, in der sie ausgeführt wird (z.\,B. lokal, Test, CI/CD, Produktion).
+
+\paragraph{Auswahl der Backup-Art über Enums} \phantom{text}\\
+
+\noindent
+Die Entscheidung, ob ein vollständiges oder partielles Backup erstellt werden soll, erfolgt durch das Frontend. Die übergebene Zeichenkette wird im Backend mithilfe eines Enums interpretiert und validiert:
+
+\begin{python}
+operation = BackupType(data['operation'])  # "partial" oder "complete"
+\end{python}
+
+\vspace{0.2cm}
+\noindent
+Dadurch wird sichergestellt, dass nur vorab definierte, gültige Optionen zugelassen sind, was zu besserer Lesbarkeit, Fehlervermeidung und Typensicherheit führt.
+
+\paragraph{Ausführung über \texttt{subprocess}} \phantom{text}\\
+
+\noindent
+Die tatsächliche Ausführung des Backups erfolgt über \texttt{subprocess.run()}, wobei der \texttt{pg\_dump}-Befehl als externe Shell-Kommandosequenz aufgerufen wird. 
+
+
+
+\noindent Die Übergabe des Passworts geschieht dabei sicher über die temporäre Umgebungsvariable \texttt{PGPASSWORD}, ohne dass das Passwort im Klartext sichtbar ist oder eingegeben werden muss:
+
+\begin{python}
+subprocess.run(dump_command_complete,
+    env={'PGPASSWORD': app_environment.database_password, **os.environ})
+\end{python}
+
+\vspace{0.2cm}
+\noindent
+Da \texttt{pg\_dump} innerhalb einer Transaktion arbeitet, wird sichergestellt, dass die erzeugte Datei einen konsistenten und validen Zustand der Datenbank widerspiegelt. Dies ist insbesondere bei produktiven Systemen mit hoher Änderungsrate ein erheblicher Vorteil gegenüber manuellen Backup-Mechanismen.
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+\subsection{Wiederherstellung mit \texttt{pg\_restore}}
+
+\noindent Die Wiederherstellung eines zuvor erstellten Backups erfolgt im System auf zwei unterschiedliche Arten. 
+Der erste Weg basiert auf der Verwendung des von PostgreSQL bereitgestellten Werkzeugs \texttt{pg\_restore} und ermöglicht die vollständige Wiederherstellung einer Datenbank aus einer zuvor erzeugten Sicherungsdatei. 
+Die zweite Variante wurde im Rahmen dieser Implementierung manuell entwickelt und erlaubt das gezielte Einfügen ausgewählter Datensätze in bestehende Tabellenstrukturen. 
+Da die erste Variante auf einer standardisierten und nativen PostgreSQL-Funktionalität basiert und eng mit dem im vorangegangenen Abschnitt behandelten Backup-Prozess verzahnt ist, wird sie zunächst näher erläutert.
+
+\noindent Die Wiederherstellung über \texttt{pg\_restore} wird durch die Methode \texttt{start\_full\_restore} angestoßen. 
+Sie basiert auf demselben Prinzip wie die Backup-Erstellung mit \texttt{pg\_dump}, wobei nun die erstellte \texttt{.tar}-Datei als Eingabe dient. 
+Der Vorgang ersetzt den gesamten Datenbankinhalt durch denjenigen, der im Backup enthalten ist. 
+Die gewählte Backup-Strategie (Format: \texttt{tar}, vollständiger Dump) gewährleistet hierbei die nahtlose Kompatibilität und ermöglicht ein direktes Zurückspielen ohne zusätzliche Umwandlungen oder Konvertierungsschritte. 
+Dies zeigt die Vorteile einer konsequent standardkonformen und zukunftssicheren Gestaltung des Backup-Formats.
+
+\noindent Die Wiederherstellung erfolgt dabei als Subprozess im System und wird über einen entsprechenden Befehl ausgeführt, der auf \texttt{pg\_restore} basiert. 
+Dieser wird mit den zentral konfigurierten Parametern wie Host, Port, Benutzername und Passwort versehen, die aus dem bereits eingeführten Modul \texttt{app\_environment} geladen werden. 
+Die Umgebungsvariablen sorgen dafür, dass sensible Informationen nicht im Quelltext hardcodiert werden, sondern sicher und flexibel aus einer externen Konfiguration bezogen werden können. 
+Zusätzlich wird durch den Parameter \texttt{--if-exists} sichergestellt, dass bestehende Objekte entfernt werden, bevor sie neu erstellt werden. 
+Damit ist die vollständige Rücksetzung der Datenbank auf den Stand des Backups gewährleistet.
+
+
+\paragraph{Grenzen von \texttt{pg\_restore}} \phantom{text}\\
+\noindent Trotz ihrer Effizienz bringt die \texttt{pg\_restore}-basierte Methode Einschränkungen mit sich. 
+PostgreSQL erlaubt über dieses Tool ausschließlich vollständige Wiederherstellungen – ein selektives Einfügen oder Anhängen einzelner Datensätze in spezifische Tabellen ist nicht vorgesehen. 
+
+
+\subsection{Manuelle Wiederherstellung von Vorlagen}
+
+\noindent Die zweite Restore-Variante wurde speziell für den Anwendungsfall implementiert, bei dem nicht die gesamte Datenbank ersetzt, sondern einzelne Daten – in diesem Fall Vorlagen – selektiv in bestehende Tabellen eingefügt werden sollen. 
+Da PostgreSQL mit \texttt{pg\_restore} standardmäßig keine Möglichkeit bietet, Daten an bestehende Tabellen anzuhängen, musste für diesen Anwendungsfall eine eigene Verarbeitungsschicht entwickelt werden. 
+Der Restore-Prozess basiert dabei auf dem definierten Backup-Format in Form eines \texttt{.tar}-Archivs, das in strukturierter Weise verarbeitet wird.
+
+\vspace{0.2cm}
+\paragraph{Validierung des Archivs} \phantom{text}\\
+\noindent Grundlage für den Restore-Vorgang ist das Vorhandensein einer gültigen Backup-Datei, die im \texttt{tar}-Format vorliegen muss. 
+Diese enthält die eigentlichen Tabellendaten als separate Dateien, deren Namen jedoch keine direkte Information über die jeweilige Tabelle enthalten. 
+Die Zuordnung erfolgt stattdessen über eine im Archiv enthaltene Datei \texttt{restore.sql}. 
+Die Methode \texttt{validate\_file} prüft, ob diese Datei vorhanden ist:
+
+\begin{python}
+with tarfile.open(file_path, 'r') as tar:
+    return 'restore.sql' in tar.getnames()
+\end{python}
+
+\noindent Fehlt sie, wird der Vorgang abgebrochen und das Archiv verworfen.
+
+\vspace{0.2cm}
+\paragraph{Extraktion tabellenbezogener Daten} \phantom{text}\\
+\noindent Die Methode \texttt{get\_init\_data} nutzt die Datei \texttt{restore.sql}, um den zum jeweiligen Tabellenname zugehörige Dateinamen zu ermitteln:
+
+\begin{python}
+if line.startswith(f"COPY public.{table_name}"):
+    match = re.search(r'FROM.*?/(\d+)\.dat', line)
+\end{python}
+
+
+\noindent Aus der ermittelten Datei werden die Daten extrahiert und im Anschluss wie folgt aufgeteilt:
+
+\begin{python}
+data_content = [line.decode('utf-8').strip().split('\t')
+                for line in file.readlines()]
+\end{python}
+
+\noindent Damit stehen die Einträge zur weiteren Verarbeitung bereit.
+
+\vspace{0.3cm}
+\paragraph{Filtern gültiger und aktueller Vorlagen} \phantom{text}\\
+\noindent Die Methode \texttt{get\_valid\_versions} identifiziert für jede ID die höchste gültige Versionsnummer und ignoriert archivierte Vorlagen. 
+Archivierungen sind im letzten Feld durch einen, als einzelnen Buchstaben repräsentierten Boolean-Wert, \texttt{t} gekennzeichnet:
+
+\begin{python}
+if (int(row[0]) not in valid_versions or valid_versions[int(row[0])] < int(row[1])) and row[-1] != 't'
+\end{python}
+
+\noindent Es wird nur die jeweils aktuelle, nicht archivierte Version übernommen.
+
+\vspace{0.3cm}
+\paragraph{Anpassen von Primary Keys und Autoreninformationen} \phantom{text}\\
+\noindent Um neue Datensätze korrekt einzufügen, wird der nächste freie Primärschlüssel ermittelt:
+
+\begin{python}
+max_id = session.execute('SELECT MAX(id) FROM processes').scalar()
+\end{python}
+
+\noindent Anschließend werden die neuen IDs hochgezählt, die Versionsnummer auf \texttt{0} gesetzt und – falls verfügbar – der Autorenname aktualisiert.
+
+\vspace{0.3cm}
+\paragraph{Einfügen der Daten in die Zieldatenbank} \phantom{text}\\
+\noindent In der Methode \texttt{insert\_into\_database} werden die vorbereiteten Datensätze tabellenweise eingefügt. 
+Dabei wird pro Eintrag ein \texttt{INSERT}-Befehl ausgeführt, ergänzt um Konfliktvermeidung:
+
+\begin{python}
+... ON CONFLICT DO NOTHING;
+\end{python}
+
+\noindent Nach Abschluss der Einfügeoperationen wird die Transaktion bestätigt und die Sitzung ordnungsgemäß geschlossen.
+
+
+
+
+
+\subsection*{Visualisierung des Restore-Prozess}
+\vspace{0.3cm}
+
+\tikzstyle{startstop} = [rectangle, rounded corners, minimum width=3cm, minimum height=1cm,text centered, draw=black, fill=blue!20]
+\tikzstyle{process} = [rectangle, minimum width=3cm, minimum height=1cm, text centered, draw=black, fill=gray!20]
+\tikzstyle{decision} = [diamond, text width=2.5cm, align=center,minimum width=2.5cm, minimum height=0.8cm, text centered, draw=black, fill=orange!30]
+\tikzstyle{arrow} = [thick,->,>=stealth]
+\tikzstyle{deletebox} = [rectangle, rounded corners, minimum width=3cm, minimum height=1cm,
+                         text centered, draw=black, fill=red!40, thick]
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.8cm]
+
+% Nodes
+\node (start) [startstop] {Upload Backup.tar};
+\node (validate) [process, below of=start] {Enthält restore.sql?};
+\node (check) [decision, below=0.8cm of validate] {restore.sql vorhanden?};
+\node (readsql) [process, right of=check, xshift=5cm] {Tabelle identifizieren und Daten auslesen};
+\node (invalid) [startstop, below of=check, yshift=-1.5cm] {Abbruch};
+
+\node (filter) [process, below of=readsql] {Nur neueste, nicht archivierte Versionen behalten};
+\node (transform) [process, below of=filter] {Neue IDs + Autor zuweisen};
+\node (insert) [process, below of=transform] {Einfügen in Datenbank};
+
+\node (end) [startstop, below of=insert] {Fertig};
+\node (delete) [deletebox, below=2.85cm of invalid, xshift=0cm] {Löschen der Datei};
+
+
+% Arrows
+\draw [arrow] (start) -- (validate);
+\draw [arrow] (validate) -- (check);
+\draw [arrow] (check) -- node[above] {ja} (readsql);
+\draw [arrow] (check) -- node[left] {nein} (invalid);
+\draw [arrow] (readsql) -- (filter);
+\draw [arrow] (filter) -- (transform);
+\draw [arrow] (transform) -- (insert);
+\draw [arrow] (insert) -- (end);
+
+
+\draw [arrow] (invalid) -- (delete);
+\draw [arrow] (end) -- (delete);
+
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.3cm}
+\noindent In allen Fällen wird die Datei nach erfolgreichem Einfügen oder Abbruch aufgrund
+eines Fehlers, vollständig gelöscht um unnötigen Speicherplatzverbrauch zu vermeiden.
+
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+
+\section{Frontend-seitige Implementierung}
+
+\subsection{Benutzeroberfläche und Navigationskonzept}
+
+\noindent Die Benutzeroberfläche für die Backup- und Restore-Funktionalität wurde in den bereits 
+existierenden Einstellungsbereich der Anwendung integriert. 
+Im Zuge der Implementierung wurde der bisherige Tab \texttt{Logs} in \texttt{Ressourcen} umbenannt,
+ um die erweiterten Funktionen wie Datenbanksicherung und -wiederherstellung logisch mit 
+ der bestehenden Log-Download-Funktionalität zu bündeln. 
+Dieser Umbau erfolgte gemäß der funktionalen Anforderung, welche eine 
+zentrale Bedienoberfläche für alle datenbezogenen Verwaltungsaktionen forderte.
+
+
+\noindent Die Navigationsstruktur des Tabs \texttt{Ressourcen} gliedert sich klar in drei Abschnitte:
+\begin{itemize}
+  \item \textbf{Log-Download:} Ermöglicht das Herunterladen von System-Logs.
+  \item \textbf{Backup:} Auswahl zwischen vollständigem und partiellem Backup sowie Start des \\Sicherungsvorgangs.
+  \item \textbf{Restore:} Hochladen einer Backup-Datei zur Wiederherstellung (komplett oder \\ Vorlagenbasiert).
+\end{itemize}
+
+\noindent Alle Abschnitte folgen einem konsistenten Designschema basierend auf \texttt{Chakra UI}. 
+Jede Funktionseinheit ist in einem eigenen \texttt{Item}-Container untergebracht, der visuell durch 
+abgesetzte Hintergründe und strukturierte Inhalte gegliedert ist. 
+Die logische Trennung der Abschnitte, gepaart mit einer klaren Benutzerführung, stellt sicher, 
+dass auch komplexe Interaktionen wie Dateiuploads oder Backup-Operationen für den Benutzer transparent und leicht verständlich bleiben.
+
+\vspace{0.3cm}
+\noindent Ein besonderes Augenmerk wurde zudem auf Hilfetexte und kontextbezogene Hinweise gelegt. 
+So stehen zu jeder Funktionalität optionale \texttt{Popover}-Elemente mit erklärenden Informationen zur Verfügung. 
+Diese ermöglichen es dem Nutzer, sich direkt im UI über Funktionsweise, Konsequenzen oder 
+Einschränkungen der jeweiligen Aktion zu informieren - ohne dabei auf externe Dokumentationen angewiesen zu sein.
+
+\noindent Insgesamt wurde durch die Umstrukturierung und Erweiterung der Benutzeroberfläche eine
+ übersichtliche, rollenbasierte und funktionsreiche Steuerzentrale geschaffen, die sowohl für 
+ erfahrene Nutzer als auch für neue Anwender intuitiv bedienbar bleibt.\\[0.2cm]
+\noindent Zu Beginn der Frontend-seitigen Entwicklung wurde neben der eigentlichen Implementierung auch 
+ein UI-Konzept erarbeitet, um die Benutzerführung und das Layout der neuen Funktionen frühzeitig abzustimmen. 
+Hierfür kam das Tool \citeauthor{weblinks:figma} zum Einsatz, das sich hervorragend für die 
+visuelle Planung und das Erlernen grundlegender Techniken und Prinzipien des UI-Designs eignete. 
+Die Erstellung von Wireframes und interaktiven Mockups ermöglichte es, Benutzerinteraktionen 
+vorab zu simulieren und Gestaltungsideen gezielt zu testen.
+
+\noindent Sowohl in Figma als auch im bestehenden Frontendcode existierten bereits vorgefertigte 
+UI-Komponenten, die als Grundlage für die weitere Entwicklung dienten. 
+Diese wurden aufgegriffen und angepasst, um eine konsistente Benutzererfahrung zu gewährleisten 
+und das etablierte Look-and-Feel der Anwendung beizubehalten. 
+Das Vorgehen erleichterte nicht nur die technische Umsetzung, sondern sorgte auch für ein 
+kohärentes visuelles Erscheinungsbild innerhalb der erweiterten Oberfläche.
+
+
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+% - ab hier typescipr
+
+\subsection{Entwicklung der React-Komponenten}
+
+\noindent Die zentrale React-Komponente zur Bedienung der Backup- und Restore-Funktionen ist \texttt{SettingsResources}. 
+Sie gliedert den UI-Bereich \texttt{Ressourcen} in drei klar abgegrenzte Abschnitte: Log-Download, Backup und Restore. 
+Jeder dieser Bereiche ist visuell durch eigene Container (Items) gegliedert und reagiert abhängig von der Rolle des Benutzers sowie dem ausgewählten Modus.
+
+
+\noindent Für den Backup-Vorgang wurde eine Kombination aus Dropdown und Button verwendet. Der Button wird erst aktiviert, nachdem eine gültige Backup-Option gewählt wurde.
+
+% \begin{python}
+%  <Select
+%     id="chooseOption"
+%     label="Backup-Typ wählen"
+%     options={[
+%         { value: 'partial', label: 'Teilweise' },
+%         { value: 'complete', label: 'Vollständig' }
+%     ]}
+%     onChange={handleChangeOptionDownload}
+%  />
+%  <Button
+%     onClick={() => initiateBackupProcess(backupOperation)}
+%     isDisabled={waitingForDownloadBackup === enableBackupDwonloadButton}
+%  />
+% \end{python}
+
+% \vspace{0.3cm}
+% \noindent
+\noindent Der Upload einer Backup-Datei für den Restore-Prozess erfolgt über ein modales Dialogfenster. Dieses wird geöffnet, sobald die Restore-Option gewählt und der Button bestätigt wird.
+
+% \begin{python}
+%  <Button
+%     label="Upload"
+%     isDisabled={!freeBackupUploadButton}
+%     onClick={() => {
+%         onOpenUpload();
+%     }}
+%  />
+
+%  <BackupModal
+%     isOpen={isOpenUpload}
+%     onClose={onCloseUpload}
+%     operation={restoreOperation}
+%  />
+% \end{python}
+
+\vspace{0.3cm}
+\noindent Innerhalb des Modals wird der Nutzer zunächst mit einem Warnhinweis konfrontiert. Erst nach aktiver Bestätigung wird das Formular sichtbar:
+
+\begin{python}
+ {!isAssured && (
+    <Button
+        colorType="red"
+        label="Fortfahren"
+        onClick={setIsAssured}
+    />
+    ...
+ )}
+\end{python}
+
+\vspace{0.3cm}
+\noindent Der tatsächliche Datei-Upload erfolgt anschließend über ein verstecktes Input-Feld, das bei Klick auf einen Button aktiviert wird. Die Datei wird zusammen mit der ausgewählten Operation an das Backend übermittelt.
+
+% \begin{python}
+%  <input
+%     type="file"
+%     accept=".tar"
+%   {...register('file', { required: true, validate: validateFile })}
+%  />
+
+%  formData.append('file', fileToUpload);
+%  formData.append('operation', operation);
+%  postBackupUpload(formData);
+% \end{python}
+
+\vspace{0.3cm}
+\noindent Die gesamte Struktur folgt dem Prinzip einer klaren Benutzerführung mit sichtbaren Statusindikatoren (z.\,B. Ladeanimation, Erfolgsmeldung, Fehlermeldung). 
+Die Logik zur Anzeige dieser Statusinformationen basiert auf Zustandsvariablen wie \texttt{isLoading}, \texttt{isSuccess} und \texttt{isError}, die mit den asynchronen Upload- und Download-Prozessen verknüpft sind.
+
+\vspace{0.3cm}
+\noindent Durch den modularen Aufbau mit selektiv wiederverwendbaren UI-Komponenten wurde \\eine intuitive, robuste und wartbare Oberfläche geschaffen, deren innere Logik im nächsten Abschnitt noch detaillierter beschrieben wird.
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+
+
+\subsection{Entwicklung von Custom-Hooks}
+
+\noindent Zur sauberen Trennung von Darstellungslogik und Anwendungslogik wurden für Backup und Restore jeweils eigene Custom-Hooks implementiert. 
+Diese Hooks kapseln die asynchronen API-Aufrufe sowie den zustandsbasierten Ablauf der Benutzerinteraktionen und sorgen dafür, dass die Komponenten selbst übersichtlich und wartbar bleiben.
+
+\vspace{0.3cm}
+\noindent Für den Backup-Download wurde der Hook \texttt{useDownloadBackup} entwickelt. 
+Er übernimmt die Verwaltung des ausgewählten Backup-Typs, den Start des Backups sowie die Steuerung des Download-Zustands. 
+Zudem pollt er regelmäßig den Server, um festzustellen, ob das Backup zur Abholung bereitsteht.
+
+
+% \begin{python}
+%  const {
+%     initiateBackupProcess,
+%     waitingForDownloadBackup,
+%     enableBackupDwonloadButton,
+%     backupOperation,
+%     handleChangeOptionDownload,
+%  } = useDownloadBackup();
+% \end{python}
+\newpage
+\noindent Intern basiert die Logik auf zwei asynchronen API-Operationen:
+\begin{itemize}
+  \item \texttt{startDownloadBackup} (POST): Startet das Backup-Backend-Task
+  \item \texttt{useGetBackupDownloadStartQuery} (GET): Prüft per Polling, ob das Backup bereitsteht
+\end{itemize}
+
+\noindent Sobald der Server signalisiert, dass das Backup abgeschlossen ist, wird der Download automatisch ausgelöst:
+
+\begin{python}
+ useEffect(() => {
+    if (waitingForDownloadBackup && backupReady) {
+        setWaitingForDownloadBackup(false);
+        downloadFile(apiUrl, token, `(*@\textcolor{OliveGreen}{ERTmiralBackup}@*)-${getDateTime()}(*@\textcolor{OliveGreen}{.tar}@*)`);
+    }
+ }, [backupReady, waitingForDownloadBackup, token]);
+\end{python}
+
+\vspace{0.3cm}
+\noindent Für den Restore-Vorgang wurde der Hook {\texttt{useUploadBackup}} erstellt. 
+Er übernimmt die Verwaltung des Upload-Dialogs, die aktuell ausgewählte Restore-Operation {(\texttt{complete} oder \texttt{templates})} sowie die Steuerung der Upload-Freigabe.
+
+
+%\begin{python}
+% const {
+%    isOpenUpload,
+%    onOpenUpload,
+%    onCloseUpload,
+%    restoreOperation,
+%    handleChangeOptionUpload,
+%    freeBackupUploadButton,
+% } = useUploadBackup();
+%\end{python}
+
+\noindent Der Hook synchronisiert sowohl die visuelle Sichtbarkeit des Modals als auch den Zustand der Auswahlkomponente, um sicherzustellen, dass nur bei vollständiger Eingabe der Upload gestartet werden kann. 
+Die Verwendung von \texttt{useDisclosure} aus Chakra UI ermöglicht dabei eine intuitive Steuerung der Sichtbarkeit über definierte Methoden wie \texttt{onOpenUpload} und \texttt{onCloseUpload}.
+
+\vspace{0.3cm}
+\noindent Beide Hooks folgen dem Prinzip der Wiederverwendbarkeit und Kapselung. 
+Durch ihre Einführung konnte die Geschäftslogik klar vom UI getrennt und auf einfache Weise getestet und erweitert werden. 
+Die einzelnen Zustände und Aktionen bleiben dadurch nachvollziehbar und modular, was sich auch positiv auf die Wartbarkeit und Fehlersuche auswirkt.
+
+
+
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+
+
+
+
+
+\subsection{Asynchrone Abfragen und Zustandshandling mit Redux Toolkit}
+
+\noindent Die asynchrone Kommunikation mit dem Backend sowie das Zustandshandling für Backup und Restore wurden mit Hilfe des \texttt{Redux Toolkit Query (RTK Query)} realisiert. 
+Dieses bietet eine schlanke API für Datenabfragen und Mutationen, die automatisch mit Caching, Lade- und Fehlerzuständen arbeiten. 
+Durch die Verwendung von RTK Query konnte die Komplexität der API-Integration stark reduziert und gleichzeitig ein reaktives und robustes Zustandssystem etabliert werden.
+
+
+\noindent Für den Backup-Prozess werden zwei verschiedene Endpunkte über RTK Query angesprochen:
+\begin{itemize}
+  \item \texttt{usePostBackupDownloadStartMutation}  startet das Backup im Backend (POST)
+  \item \texttt{useGetBackupDownloadStartQuery} - prüft regelmäßig, ob das Backup abgeschlossen ist (GET)
+\end{itemize}
+
+\newpage
+\noindent Die Einbindung erfolgt direkt im Hook \texttt{useDownloadBackup}:
+
+\begin{python}
+ const [startDownloadBackup] = usePostBackupDownloadStartMutation();
+
+ const { data: backupReady = false } = useGetBackupDownloadStartQuery(
+    undefined,
+    waitingForDownloadBackup || backupReadyState
+        ? { pollingInterval: 1000, skip: !rolesPresent(rolesConfig.settings.backup.view) }
+        : { skip: !rolesPresent(rolesConfig.settings.backup.view) }
+ );
+\end{python}
+
+\noindent Dabei nutzt die GET-Anfrage eine Polling-Strategie mit einem Intervall von 1000ms, um den Zustand des Backup-Prozesses regelmäßig abzufragen. 
+Sobald \texttt{backupReady} den Wert \texttt{true} zurückliefert, wird der zuvor gestartete Download-Vorgang abgeschlossen.
+
+\vspace{0.3cm}
+\noindent Beim Restore hingegen wird ein Dateiupload durchgeführt. 
+Dieser erfolgt über den RTK-Mutations-Hook \texttt{usePostBackupUploadMutation}, der in der \texttt{BackupModal}-Komponente verwendet wird. 
+Der Upload wird über ein \texttt{FormData}-Objekt gesteuert, das sowohl die Datei als auch den gewählten Restore-Typ enthält:
+
+\begin{python}
+ const formData = new FormData();
+ formData.append('file', fileToUpload);
+ formData.append('operation', operation);
+
+ postBackupUpload(formData);
+\end{python}
+
+
+\vspace{0.3cm}
+\noindent Insgesamt ermöglichte der Einsatz von Redux Toolkit Query eine saubere und wartbare Struktur zur Verwaltung von API-Zugriffen und Zustand. 
+Zudem profitierte die Anwendung von Features wie automatischer Fehlererkennung, Statuskontrolle und Abfrageoptimierung, ohne zusätzliche Middleware oder eigene Redux-Slices definieren zu müssen.
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+
+\subsection{Herausforderungen und Problemlösungen im Frontend}
+
+
+\noindent Die Entwicklung der Benutzeroberfläche für Backup und Restore stellte in mehreren Punkten besondere Herausforderungen dar, die gezielte Lösungsstrategien erforderten. 
+Insbesondere betraf dies die korrekte Validierung von Eingaben, die Benutzerführung bei potenziell kritischen Operationen und die Synchronisation von Zuständen über mehrere UI-Komponenten hinweg.
+
+
+\paragraph{Dateiupload und Validierung} \phantom{text}\\
+\noindent Eine zentrale Herausforderung stellte die Validierung des Dateiuploads dar. 
+Die Backup-Datei musste zwingend im \texttt{.tar}-Format vorliegen, um vom Backend akzeptiert und verarbeitet werden zu können. 
+
+\newpage 
+\noindent Da moderne Browser die MIME-Typ-Erkennung nicht immer zuverlässig durchführen, wurde im Frontend eine eigene Validierungslogik ergänzt, die sowohl den MIME-Type als auch die Dateiendung überprüft:
+
+\begin{python}
+const validateFile = (value: any) => {
+  const allowedTypes = ['application/x-tar'];
+  const allowedExtensions = ['.tar', '.TAR'];
+  const file = value[0];
+  const extension = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+  return allowedTypes.includes(file.type) || allowedExtensions.includes(extension);
+};
+\end{python}
+
+\noindent Zusätzlich wurde sichergestellt, dass keine leeren Uploads erlaubt sind, indem das Formular mit \texttt{react-hook-form} nur bei gültiger Eingabe aktiviert wurde.
+
+\vspace{0.3cm}
+\paragraph{Fehlermeldungen und UI-Feedback} \phantom{text}\\
+\noindent Für ein gutes Nutzererlebnis war es wichtig, differenziertes Feedback bei Erfolg und Fehlern zu geben. 
+Dazu wurden im Upload-Modal verschiedene Anzeigeelemente (Icons, Texte) abhängig vom Status des Uploads eingeblendet.
+
+%\begin{python}
+% {isError && (
+%    <Flex gap="1rem" align="center">
+%        <Icon icon="upload-failed" />
+%        <Text>Datei konnte nicht verarbeitet werden.</Text>
+%    </Flex>
+% )}
+%\end{python}
+
+\noindent Die Zustände \texttt{isLoading}, \texttt{isError} und \texttt{isSuccess} stammen direkt aus dem RTK Query Upload-Hook und ermöglichen eine klare visuelle Rückmeldung zum Fortschritt der Operation.
+
+\vspace{0.3cm}
+\paragraph{Synchronisation mehrerer UI-Zustände} \phantom{text}\\
+\noindent Eine weitere Herausforderung bestand in der Synchronisation von UI-Zuständen über mehrere Komponenten hinweg – etwa wenn eine Auswahl im Dropdown Auswirkungen auf die Aktivierung eines Buttons oder das Öffnen eines Modals hatte. 
+Dies wurde durch gezieltes Zustandsmanagement in den Custom-Hooks realisiert. 
+Beispielsweise wurde der Zustand \texttt{freeBackupUploadButton} in \texttt{useUploadBackup} verwendet, um den Upload-Button erst nach vollständiger Benutzerinteraktion freizugeben.
+
+\vspace{0.3cm}
+\noindent Insgesamt konnte durch den gezielten Einsatz reaktiver Zustände, Validierungslogik und visuellem Feedback ein robustes und benutzerfreundliches Frontend geschaffen werden, das trotz der technischen Komplexität klar strukturiert und intuitiv bleibt.
+
+
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+
+\subsection{Ergebnis und UI-Darstellung}
+
+\noindent Die Umsetzung der Backup- und Restore-Funktionalität im Frontend führte zu einer funktionalen und visuellen Erweiterung der bestehenden Benutzeroberfläche. 
+Im Folgenden werden zentrale Aspekte des UI-Designs anhand von exemplarischen Screenshots erläutert.
+
+\newpage
+\paragraph{Ausgangszustand: Nur Log-Download} \phantom{text}\\
+\noindent In der ursprünglichen Version der Anwendung war im Ressourcentab lediglich der Download von Logs implementiert. 
+Das folgende Bild zeigt diesen ursprünglichen Zustand vor der Integration der neuen Funktionen:
+
+\begin{center}
+  \includegraphics[width=\textwidth]{only_logs.png}
+  \\[0.1em]
+  \textbf{Abbildung:} Ausgangszustand mit ausschließlich Log-Download
+\end{center}
+
+
+\paragraph{Erweiterung um Backup- und Restore-Funktionen} \phantom{text}\\
+\noindent Die überarbeitete Oberfläche integriert nun zwei neue Bereiche: Backup und Restore. 
+Jeder Bereich verfügt über eigene Auswahlfelder, Aktionsbuttons und Hinweise zur Benutzerführung. Diese neue Struktur ist in der folgenden Abbildung zu sehen:
+
+\begin{center}
+  \includegraphics[width=\textwidth]{backup_restore_full_2.png}
+  \\[0.1em]
+  \textbf{Abbildung:} Erweiterte Benutzeroberfläche mit Backup- und Restore-Funktion
+\end{center}
+
+
+\paragraph{Interaktive Restore-Modal-Ansicht mit Validierung} \phantom{text}\\
+\noindent Beim Start einer Restore-Operation öffnet sich ein Modal-Fenster, 
+in dem die Nutzerinteraktion in mehreren Schritten erfolgt. 
+
+\newpage
+\noindent Erst nach Bestätigung der Sicherheitswarnung wird die Dateiauswahl freigeschaltet. 
+Auch falsche Dateitypen werden abgefangen und führen zu sichtbarem Feedback. 
+Die folgende Darstellung zeigt die vollständige Schrittfolge:
+
+\begin{center}
+  \includegraphics[width=0.985\textwidth]{popup_restore.png}
+  \\[0.1em]
+  \textbf{Abbildung:} Restore-Dialog mit Auswahl, Warnung und Fehleranzeige
+\end{center}
+
+
+\paragraph{Kontextbezogene Hilfe über Popover} \phantom{text}\\
+\noindent Um Benutzer bei der Wahl der Restore- bzw. Backup-Option zu unterstützen, wurde ein Info-Icon mit Popover-Hilfe integriert. 
+Durch Klick auf das Symbol erhalten Anwender eine strukturierte Erläuterung der Funktionsweise der jeweiligen Option. 
+Diese Integration erhöht die Transparenz ohne das Layout zu überladen.
+
+\begin{center}
+  \includegraphics[width=\textwidth]{popover_info_2.jpg}
+  \\[0.1em]
+  \textbf{Abbildung:} Popover zur Erklärung der Restore-Optionen
+\end{center}
+
+
+
+

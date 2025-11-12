@@ -1,0 +1,206 @@
+%************************************************
+\chapter{Refactoring und Testimplementierung}
+\label{chp:Refactoring und Testimplementierung}
+%************************************************
+
+\noindent Während der letzten Phase des Praktikums wurde eine zentrale Funktion der Software überarbeitet: 
+die Methode \texttt{parse\_commands}. 
+Diese ist für die Umwandlung einer prozessbasierten Datenstruktur in ausführbare Kommandos 
+verantwortlich und bildet damit eine essenzielle Schnittstelle im Auftragsmanagement des Flottenmanagementsystems.
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+\section{Ausgangssituation und Beschreibung der Methode}
+
+\noindent In ihrer ursprünglichen Form war \texttt{parse\_commands} eine umfangreiche, monolithische Funktion. 
+Sie vereinte zahlreiche Aufgaben: das Mapping von Parametern, die Validierung von Typen, die Erstellung von Kommandos sowie die Bildung des Prozessgraphen. 
+Eine Trennung dieser Verantwortlichkeiten war kaum erkennbar. 
+Dies erschwerte sowohl die Lesbarkeit als auch die Wartung und insbesondere das gezielte Testen einzelner Teilbereiche.
+
+\noindent Der folgende Auszug aus der alten Version zeigt eine typische Zugriffsstelle auf Parameterdaten:
+
+\begin{python}
+parameters_by_key = {tmp['key']: tmp['value'] for tmp in command_parameters}
+...
+if param_name in parameters_by_key:
+    value = parameters_by_key[param_name]
+\end{python}
+\vspace{0.2cm}
+\noindent Solche Dictionary-Zugriffe waren mehrfach verschachtelt und führten bei unvollständigen
+ oder fehlerhaften Eingaben zu schwer nachvollziehbaren Fehlern. 
+Außerdem wurden Eingabe- und Prozessparameter direkt durchlaufen, ohne vorherige Validierung der Datenstruktur.
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+\section{Optimierung der Parameterverarbeitung}
+
+\noindent In der überarbeiteten Version wurde die Methode vollständig restrukturiert. 
+Anstelle von unstrukturierten Dictionaries kommen nun typisierte Objekte zum Einsatz – insbesondere
+ Instanzen der Pydantic-basierten Klassen \texttt{Parameter} und \texttt{Variable}. 
+Zur sauberen Trennung wurde eine Hilfsfunktion \texttt{process\_parameter\_mapping()} eingeführt, 
+welche die Zuordnung zwischen Eingabeparametern und Prozessparametern kapselt:
+
+\begin{python}
+def process_parameter_mapping(command_parameters: List[Parameter], 
+                              process_parameters: List[Variable]):
+    ...
+    process_parameters_by_key = {param.key: param.name for param in process_parameters}
+\end{python}
+
+\vspace{0.2cm}
+\newpage
+\noindent Zusätzlich wurde die Hauptmethode umstrukturiert: Die Schleifen zur Kommandoverarbeitung
+ sind nun klar segmentiert, die Validierung erfolgt über ein Datenschema \\
+ \texttt{ProcessSchema.model\_validate(...)} anstelle eines direkten Dictionary-Zugriffs:
+
+\begin{python}
+process_data = ProcessSchema.model_validate(process.process)
+for command in process_data.graph:
+    ...
+\end{python}
+
+\vspace{0.2cm}
+\noindent Damit ist die Methode robuster gegenüber fehlerhaften oder unvollständigen Eingaben und
+ lässt sich besser auf inkonsistente Zustände testen.
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+\section{Testbarkeit nach struktureller Neugestaltung}
+
+\noindent Durch die klare Aufteilung in kleinere, logisch abgeschlossene Abschnitte ist die neue
+ Version der Methode wesentlich besser testbar. 
+Zukünftig ist geplant, eine Testsuite zu erstellen, die typische Prozessdaten gegen die Methode prüft. 
+Dabei sollen sowohl fehlerhafte als auch korrekt strukturierte Eingaben gezielt getestet werden. 
+Ein Beispiel für eine solche Fehlersituation ist ein unbekannter Parameter, der in der alten Methode
+ nur zu einem Laufzeitfehler geführt hätte:
+
+\begin{python}
+if param_name not in command_parameters_by_key:
+    raise Exception(f'Parameter {param_name} is unknown...')
+\end{python}
+
+\vspace{0.2cm}
+\noindent Die neue Methode erkennt solche Fehler frühzeitig und gibt gezielte Warnungen oder 
+Ausnahmen zurück. Insgesamt verbessert das Refactoring sowohl die Wartbarkeit als auch die Robustheit 
+und schafft eine stabile Basis für weitere Tests und Erweiterungen.\\[0.2cm]
+\noindent Während des Refactorings wurde jede funktionale Änderung sorgfältig überprüft und manuell getestet, um die Stabilität der Methode über alle Zwischenschritte hinweg sicherzustellen. 
+Eine explizite Testsuite wurde jedoch erst im Nachgang erstellt, da sich im Zuge einer umfassenderen Refactoring-Maßnahme auch die Eingabestruktur der Methode verändert hatte. 
+Da die Form und Semantik der zu verarbeitenden Daten während der Umstrukturierung angepasst wurden, wäre die Entwicklung fixer Testszenarien vor Abschluss der Arbeiten nicht zielführend gewesen. 
+Die abschließende Testsuite basiert somit auf der finalen, stabilen Version der Funktion.
+
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+
+\section{Teststrategie und Struktur}
+\noindent Nach dem Refactoring der Methode \texttt{parse\_commands} wurde eine umfangreiche Testsuite erstellt, um sicherzustellen, dass alle vorhersehbaren Eingabekonstellationen korrekt verarbeitet werden. 
+Die Tests decken typische Anwendungsfälle, Randbedingungen und fehlerhafte Eingaben ab. \\
+
+\noindent Die Methode \texttt{parse\_commands} ist für die Interpretation und Umwandlung eines Prozessgraphen in ausführbare Kommandos verantwortlich. 
+Daher konzentrierten sich die Tests auf die Validierung realistischer Prozessgraphen, den Umgang mit fehlerhaften oder unvollständigen Eingaben sowie die korrekte Verarbeitung flottenbezogener Parameter.
+
+
+\newpage
+\noindent Die Testdaten wurden nach realen Prozessgraphen definiert. 
+Sie beinhalten sowohl gültige als auch ungültige Graphen und Parameterkombinationen.
+
+\begin{python}
+valid_graph = {
+    "graph": [
+        {"id": 1, "command": "Start", "nextCommand": 3},
+        {"id": 2, "command": "End", "nextCommand": None},
+        {"id": 3, "command": "LD", "nextCommand": 2,
+         "parameters": [{"key": "goal", "value": "machine_2.location_1"}]}
+    ]
+}
+\end{python}
+
+\vspace{0.2cm}
+\noindent Jeder Test erzeugt ein simuliertes Prozessobjekt (\texttt{Mock}), das als Eingabe an \texttt{parse\_commands} übergeben wird. 
+Ein Beispieltest für eine gültige Eingabe sieht folgendermaßen aus:
+
+\begin{python}
+@with_registered_commands([TM, LD])
+def test_input():
+    process.process = process_test_graphs.valid_graph
+    commands, valid_fleets = parse_commands(process, [], config, 1)
+    assert isinstance(commands, CommandGraph)
+    assert valid_fleets == {'sim'}
+\end{python}
+
+\vspace{0.2cm}
+\noindent Auch fehlerhafte Eingaben werden gezielt getestet. 
+% Ein Beispiel ist die Verwendung eines ungültigen Werts im Parameter:
+
+% \begin{python}
+% @with_registered_commands([TM, LD])
+% def test_unknown_value():
+%     process.process = process_test_graphs.unknown_value_graph
+%     with pytest.raises(Exception) as excinfo:
+%         parse_commands(process, [], config, 1)
+%     assert str(excinfo.value) == 'Unknown value wrongValue for type Location'
+% \end{python}
+
+% \vspace{0.2cm}
+% \noindent 
+
+\noindent Solche Tests verifizieren, dass die Methode auch in Grenzfällen robust und vorhersagbar reagiert.
+
+% --------------------------------------------------------------------------------------
+% ------------------------------------ NEW SUBSECTION ----------------------------------
+% --------------------------------------------------------------------------------------
+
+\section{Dekorator zur Command-Registrierung}
+
+\noindent Eine Besonderheit beim Testen dieser Funktion besteht darin, dass unterschiedliche
+ Prozessgraphen unterschiedliche Kommandotypen (z.B. \texttt{TM} oder \texttt{LD}) enthalten können. 
+Diese repräsentieren konkrete Roboterbausteine wie Roboterarme oder Plattformen. 
+Damit der Parser korrekt funktioniert, müssen die jeweils verwendeten Kommandos vor dem Test bekannt, 
+also registriert sein.
+
+\noindent Um sicherzustellen, dass für jeden Test genau die passenden Kommandos registriert und 
+anschließend wieder entfernt werden, wurde ein spezieller Dekorator\\ \texttt{with\_registered\_commands} implementiert. 
+
+\noindent Dieser registriert alle für den Test benötigten Kommandoklassen zu Beginn und deregistriert sie anschließend:
+
+\begin{python}
+def with_registered_commands(test, used_commands):
+    def wrapper():
+        CommandFactory.register_commands(used_commands)
+        result = test()
+        CommandFactory.deregister_commands(used_commands)
+        return result
+    return wrapper
+\end{python}
+
+\vspace{0.3cm}
+\noindent So wird verhindert, dass ein Test unbeabsichtigt Auswirkungen auf andere Tests hat – etwa durch Überschreiben oder Nebeneffekte bei der Registrierung. 
+Diese Strategie sorgt für eine saubere, modulare und wiederholbare Testumgebung.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

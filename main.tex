@@ -1,0 +1,99 @@
+\documentclass[11pt,a4paper,oneside,openany,titlepage,fleqn,%
+               headinclude,ngerman,footinclude,BCOR5mm,%
+               numbers=noenddot,cleardoublepage=empty,%
+               tablecaptionabove]{scrreprt}
+% \documentclass[10pt,a4paper,twoside,openright,titlepage,fleqn,% --> Druckansicht
+
+\usepackage[german]{babel}
+%\usepackage[applemac]{inputenc}
+\usepackage[utf8]{inputenc}
+\usepackage[autostyle]{csquotes}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{varioref}
+\usepackage[backend=biber,style=philosophy-modern,hyperref,square,natbib]{biblatex}
+\usepackage{chngpage}
+\usepackage{calc}
+\usepackage{listings}
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{multicol}
+\usepackage{makeidx}
+\usepackage{fixltx2e}
+\usepackage{relsize}
+\usepackage{lipsum}
+\usepackage[eulerchapternumbers,subfig,beramono,eulermath,pdfspacing,listings]{classicthesis}
+\usepackage{arsclassica}
+\usepackage{xcolor}
+
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning}
+\usepackage[a4paper,left=3cm,right=3cm,top=3cm,bottom=3cm]{geometry}
+\addbibresource{bibliography.bib}
+\lstset{escapeinside={(*@}{@*)}}
+
+\input{arsclassica-settings}
+
+
+\definecolor{royalblue}{named}{RoyalBlue}
+\definecolor{redviolet}{named}{RedViolet}
+\definecolor{purple}{named}{Purple}
+\definecolor{plum}{named}{Plum}
+\definecolor{cerulean}{named}{Cerulean}
+\definecolor{black}{named}{Black}
+
+\begin{document}
+\pagenumbering{roman}
+\pagestyle{plain}
+\selectlanguage{ngerman}
+%******************************************************************
+% Frontmatter
+%******************************************************************
+\input{FrontBackMatter/Titlepage}
+\input{FrontBackMatter/Titleback}
+\clearpage
+\newpage
+\input{FrontBackMatter/Abstract+Sommario}
+\clearpage
+\newpage
+\pagestyle{scrheadings} 
+\clearpage
+\newpage
+\input{FrontBackMatter/Contents}
+\pagestyle{scrheadings} 
+\clearpage
+\newpage
+\input{FrontBackMatter/Abbildungsverzeichniss}
+\clearpage
+
+\cleardoublepage
+%******************************************************************
+% Mainmatter
+%******************************************************************
+\pagenumbering{arabic}
+\clearpage
+\newpage
+\input{Chapters/Einführung}
+\clearpage
+\newpage
+\input{Chapters/Datenbank-Backup}
+
+
+\input{Chapters/Refractoring}
+
+\input{Chapters/Zusammenfassung}
+\clearpage
+% \newpage
+% \input{Chapters/Code}
+% *****************************************************************
+% Backmatter
+%******************************************************************
+\clearpage
+\input{FrontBackMatter/Begriffsdefinitionen}
+% \clearpage
+% \input{FrontBackMatter/Eidesstattliche_Erklärung}
+\clearpage
+\input{FrontBackMatter/Bibliography}
+\clearpage
+\input{FrontBackMatter/Index}
+\end{document}

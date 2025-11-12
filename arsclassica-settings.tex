@@ -1,0 +1,203 @@
+% ********************************************************************
+% Personal commands
+% ******************************************************************** 
+\newcommand{\myName}{Niklas Conrad}
+\newcommand{\myTitle}{Entwicklung im Umfeld von Flottenmanagementsoftware für autonome, mobile Roboter (AMR/AGV)}
+\newcommand{\mySubTitle}{Praktikumsbericht}
+\newcommand{\myLocation}{Hochschule Schmalkalden}
+\newcommand{\myGroup}{Fakultät Informatik}
+\newcommand{\abschluss}{Bachelor of Science Informatik}
+\newcommand{\myTime}{Juni 2025}
+
+
+
+\DeclareRobustCommand*{\clsname}[1]{{\normalfont\sffamily#1}}
+\DeclareRobustCommand*{\pkgname}[1]{{\normalfont\sffamily#1}}
+\DeclareRobustCommand*{\optname}[1]{{\normalfont\ttfamily#1}}
+\DeclareRobustCommand*{\cmdname}[1]{\mbox{\lstinline[basicstyle=\normalsize\ttfamily]!\\#1!}}
+
+\DeclareRobustCommand*{\classicthesis}{Classic\-Thesis}
+\DeclareRobustCommand*{\arsclassica}{{\normalfont\sffamily ArsClassica}}
+
+
+% ********************************************************************
+% Hyper-references
+% ******************************************************************** 
+\newcommand{\mail}[1]{\href{mailto:#1}{\texttt{#1}}}
+
+
+% ********************************************************************
+% Graphics
+% ********************************************************************
+\graphicspath{{Graphics/}}
+
+
+% ********************************************************************
+% Code
+% ********************************************************************
+\definecolor{lightergray}{gray}{0.99}
+
+\lstset{language=[LaTeX]Tex,
+     keywordstyle=\color{RoyalBlue},
+     basicstyle=\small\ttfamily,
+     commentstyle=\color{Emerald}\ttfamily,
+     stringstyle=\rmfamily,
+     numberstyle=\scriptsize,
+     showstringspaces=false,
+     breaklines=true,
+     frame=lines,
+     backgroundcolor=\color{lightergray},
+     flexiblecolumns=true,
+     escapeinside={�*}{*�},
+     firstnumber=last,
+} 
+
+\newcommand{\meta}[1]{$\langle${\normalfont\itshape#1}$\rangle$}
+
+\lstset{	morekeywords=%
+    {ProvidesPackage,RequirePackage,areaset,ifthenelse,%
+     chapterNumber,undefined,boolean,DeclareRobustCommand,%
+     spacedallcaps,textssc,MakeTextUppercase,lehead,%
+     microtypesetup,textls,spacedlowsmallcaps,MakeTextLowercase,%
+     sodef,allcapsspacing,lowsmallcapsspacing,thesection,%
+     color,headmark,rohead,headfont,pnumfont,titleformat,%
+     part,partname,thepart,chapter,thechapter,titlerule,%
+     subsection,thesubsection,subsubsection,thesubsubsection,%
+     paragraph,theparagraph,descriptionlabel,titlespacing,%
+     formatchapter,textcolor,clearscrplain,rofoot,labelitemi,
+     captionsetup,hypersetup}}
+
+\lstnewenvironment{code}% 
+   {\setkeys{lst}{columns=fullflexible,keepspaces=true}%
+   \lstset{basicstyle=\small\ttfamily}}{}
+
+
+% ********************************************************************
+% Bibliography
+% ******************************************************************** 
+\bibliography{Bibliography}
+
+\defbibheading{bibliography}{%
+\cleardoublepage
+\manualmark
+\phantomsection
+\addcontentsline{toc}{chapter}{\tocEntry{\bibname}}
+\chapter*{\bibname\markboth{\spacedlowsmallcaps{\bibname}}
+{\spacedlowsmallcaps{\bibname}}}}
+
+\renewcommand*{\nameyeardelim}{\addcomma\space}
+
+
+
+% ********************************************************************
+% Python-Code
+% ******************************************************************** 
+
+% Schriftarten
+\DeclareFixedFont{\ttb}{T1}{txtt}{bx}{n}{12} % fett
+\DeclareFixedFont{\ttm}{T1}{txtt}{m}{n}{12}  % normal
+% Farbdefinitionen
+\definecolor{burntorange}{rgb}{0.8, 0.33, 0.0}
+\definecolor{brickred}{rgb}{0.8, 0.25, 0.33}
+\definecolor{Turquoise}{rgb}{0.25, 0.88, 0.82}
+\definecolor{CommentGreen}{HTML}{4B9E6E}
+\definecolor{Mahogany}{rgb}{0.75, 0.25, 0.0}
+\definecolor{Bittersweet}{rgb}{1.0, 0.44, 0.37}
+
+% Eigene Sprache ohne voreingestellte Keywords, str nicht eingefärbt
+\lstdefinelanguage{PythonCustom}{
+    % Initial keine Sprache setzen, dann von Grund auf aufbauen
+    alsoletter={:},
+    keywords={def,return,if,for,while,and,or,not,in,is,try,except,with,as,elif,else,class,from,import,pass,break,continue,lambda,yield,assert,del,global,nonlocal,raise},
+    keywordstyle=\color{burntorange},
+    emph={get},
+    emphstyle=\color{RoyalBlue},
+    emph={[2]self},
+    emphstyle={[2]\color{RedViolet}},
+    emph={[3]const},
+    emphstyle={[3]\color{Plum}},
+    sensitive=true,
+    morecomment=[l]\#, % Kommentare mit #
+    morestring=[b]',   % Strings mit einfachen Anführungszeichen
+    morestring=[b]",   % Strings mit doppelten Anführungszeichen
+}
+
+% Zahlen türkis färben
+\lstset{
+  literate=
+    *{0}{{{\color{Cerulean}0}}}{1}
+     {1}{{{\color{Cerulean}1}}}{1}
+     {2}{{{\color{Cerulean}2}}}{1}
+     {3}{{{\color{Cerulean}3}}}{1}
+     {4}{{{\color{Cerulean}4}}}{1}
+     {5}{{{\color{Cerulean}5}}}{1}
+     {6}{{{\color{Cerulean}6}}}{1}
+     {7}{{{\color{Cerulean}7}}}{1}
+     {8}{{{\color{Cerulean}8}}}{1}
+     {9}{{{\color{Cerulean}9}}}{1}
+}
+ 
+
+% Python-Stil definieren
+\newcommand\pythonstyle{\lstset{
+  language=PythonCustom,
+  basicstyle=\small\ttfamily,
+  commentstyle=\color{OliveGreen}\ttfamily,
+  stringstyle=\color{CommentGreen},
+  frame=tb,
+  showstringspaces=false,
+  breaklines=true,
+  tabsize=2,
+  escapeinside={(*@}{@*)}
+}}
+
+% Umgebung für Python-Code
+\lstnewenvironment{python}[1][]
+  {\pythonstyle\lstset{#1}}
+  {}
+
+
+
+
+% Typescript ----------------------------------------------------------
+% -- TypeScript Umgebung für Listings --
+
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstdefinelanguage{TypeScriptCustom}{
+  language=JavaScript,
+  morekeywords={
+    interface, implements, readonly, type, as, await, async,
+    unknown, never, any, boolean, string, number, symbol,
+    from, import, export, extends, keyof, infer, Partial,
+    Pick, Record, Omit, Exclude, ReturnType, const, let, function
+  },
+  keywordstyle=\color{RoyalBlue},
+  emph={useState,useEffect,useRef,setState,props,onClick,onSubmit},
+  emphstyle=\color{OrangeRed},
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]',
+  morestring=[b]",
+  sensitive=true
+}
+
+\newcommand\tsstyle{\lstset{
+  language=TypeScriptCustom,
+  basicstyle=\small\ttfamily,
+  keywordstyle=\color{RoyalBlue},
+  commentstyle=\color{OliveGreen}\ttfamily,
+  stringstyle=\color{Maroon},
+  numbers=none,
+  tabsize=2,
+  breaklines=true,
+  breakatwhitespace=false,
+  showstringspaces=false,
+  frame=tb,
+  captionpos=b
+}}
+
+\lstnewenvironment{typescript}[1][]
+  {\tsstyle\lstset{#1}}
+  {}
